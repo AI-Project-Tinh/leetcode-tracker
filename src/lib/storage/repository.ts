@@ -3,7 +3,10 @@ import type {
   SubmissionItem,
   TrackerSnapshot,
 } from "@/types/leetcode";
-import { getSupabaseServerClient } from "./supabase";
+import {
+  getSupabaseConfigError,
+  getSupabaseServerClient,
+} from "./supabase";
 
 interface ProfileRow {
   username: string;
@@ -51,6 +54,11 @@ export async function getTrackerSnapshot(
 ): Promise<TrackerSnapshot | null> {
   const username = normalizeUsername(rawUsername);
   if (!username) return null;
+
+  const configError = getSupabaseConfigError();
+  if (configError) {
+    throw new Error(configError);
+  }
 
   const supabase = getSupabaseServerClient();
   if (!supabase) {
@@ -105,6 +113,11 @@ export async function saveTrackerSync(params: {
 }): Promise<TrackerSnapshot> {
   const username = normalizeUsername(params.username);
   const nowIso = new Date().toISOString();
+  const configError = getSupabaseConfigError();
+  if (configError) {
+    throw new Error(configError);
+  }
+
   const supabase = getSupabaseServerClient();
 
   if (!supabase) {
@@ -186,6 +199,11 @@ export async function markSlugSkipped(
   slug: string
 ): Promise<string[] | null> {
   const username = normalizeUsername(rawUsername);
+  const configError = getSupabaseConfigError();
+  if (configError) {
+    throw new Error(configError);
+  }
+
   const supabase = getSupabaseServerClient();
   if (!supabase || !username || !slug) return null;
 
