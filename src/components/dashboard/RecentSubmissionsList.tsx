@@ -1,0 +1,79 @@
+import type { SubmissionItem } from "@/types/leetcode";
+
+interface RecentSubmissionsListProps {
+  submissions: SubmissionItem[];
+}
+
+function getLangDotColor(lang: string): string {
+  const normalized = lang.toLowerCase();
+  if (normalized.includes("java")) return "bg-amber-400";
+  if (normalized.includes("python")) return "bg-sky-400";
+  if (normalized.includes("cpp") || normalized.includes("c++"))
+    return "bg-indigo-400";
+  if (normalized.includes("typescript")) return "bg-blue-400";
+  if (normalized.includes("javascript")) return "bg-yellow-300";
+  if (normalized.includes("go")) return "bg-cyan-400";
+  if (normalized.includes("rust")) return "bg-orange-400";
+  return "bg-emerald-400";
+}
+
+function formatDateVi(timestampSec: number): string {
+  const date = new Date(timestampSec * 1000);
+  const d = date.getDate();
+  const m = date.getMonth() + 1;
+  const y = date.getFullYear();
+  return `${d}/${m}/${y}`;
+}
+
+export function RecentSubmissionsList({
+  submissions,
+}: RecentSubmissionsListProps) {
+  return (
+    <aside className="flex flex-col">
+      <div className="mb-3">
+        <h2 className="text-sm font-medium text-slate-200">bài giải gần đây</h2>
+        <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
+          chỉ tích lũy từ lúc bắt đầu theo dõi, LeetCode chỉ công khai 20 bài AC
+          gần nhất mỗi lần đồng bộ
+        </p>
+      </div>
+
+      {submissions.length === 0 ? (
+        <div className="rounded-lg border border-dashed border-[#1f2933] bg-[#0e1319]/60 px-4 py-8 text-center text-xs text-slate-500">
+          Chưa có bài AC nào được ghi nhận.
+        </div>
+      ) : (
+        <div className="space-y-2.5 max-h-[620px] overflow-y-auto pr-1 dark-scrollbar">
+          {submissions.map((item) => (
+            <a
+              key={item.id}
+              href={`https://leetcode.com/problems/${item.titleSlug}/`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="block rounded-lg border border-[#1d2631] bg-[#0e1319] px-4 py-3 hover:border-emerald-500/40 hover:bg-[#121922] transition-colors"
+            >
+              <div className="text-sm font-medium text-slate-100 leading-snug">
+                {item.title}
+              </div>
+
+              <div className="mt-2 flex items-center justify-between gap-2 font-mono text-[11px] text-slate-400">
+                <span className="inline-flex items-center gap-1.5">
+                  <span
+                    className={`h-2 w-2 rounded-full ${getLangDotColor(
+                      item.lang
+                    )}`}
+                  />
+                  {item.lang}
+                </span>
+                <span className="text-slate-500">
+                  {formatDateVi(item.timestamp)}
+                </span>
+              </div>
+            </a>
+          ))}
+        </div>
+      )}
+    </aside>
+  );
+}
+
