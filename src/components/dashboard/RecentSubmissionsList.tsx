@@ -1,7 +1,18 @@
-import type { SubmissionItem } from "@/types/leetcode";
+import type { Difficulty, SubmissionItem } from "@/types/leetcode";
 
 interface RecentSubmissionsListProps {
   submissions: SubmissionItem[];
+}
+
+function getDifficultyBadgeClass(difficulty: Difficulty): string {
+  switch (difficulty) {
+    case "Easy":
+      return "border-emerald-500/30 bg-emerald-500/15 text-emerald-300";
+    case "Medium":
+      return "border-amber-500/30 bg-amber-500/15 text-amber-300";
+    case "Hard":
+      return "border-rose-500/30 bg-rose-500/15 text-rose-300";
+  }
 }
 
 function getLangDotColor(lang: string): string {
@@ -33,8 +44,8 @@ export function RecentSubmissionsList({
       <div className="mb-3">
         <h2 className="text-sm font-medium text-slate-200">bài giải gần đây</h2>
         <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
-          chỉ tích lũy từ lúc bắt đầu theo dõi, LeetCode chỉ công khai 20 bài AC
-          gần nhất mỗi lần đồng bộ
+          tích lũy tự động mỗi ngày lúc 23:30 (LeetCode công khai tối đa 20 bài
+          AC gần nhất mỗi lần đồng bộ)
         </p>
       </div>
 
@@ -44,33 +55,68 @@ export function RecentSubmissionsList({
         </div>
       ) : (
         <div className="space-y-2.5 max-h-[620px] overflow-y-auto pr-1 dark-scrollbar">
-          {submissions.map((item) => (
-            <a
-              key={item.id}
-              href={`https://leetcode.com/problems/${item.titleSlug}/`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="block rounded-lg border border-[#1d2631] bg-[#0e1319] px-4 py-3 hover:border-emerald-500/40 hover:bg-[#121922] transition-colors"
-            >
-              <div className="text-sm font-medium text-slate-100 leading-snug">
-                {item.title}
-              </div>
+          {submissions.map((item) => {
+            const tags = item.topicTags ?? [];
+            const visibleTags = tags.slice(0, 2);
+            const remainingTagsCount = tags.length - visibleTags.length;
 
-              <div className="mt-2 flex items-center justify-between gap-2 font-mono text-[11px] text-slate-400">
-                <span className="inline-flex items-center gap-1.5">
-                  <span
-                    className={`h-2 w-2 rounded-full ${getLangDotColor(
-                      item.lang
-                    )}`}
-                  />
-                  {item.lang}
-                </span>
-                <span className="text-slate-500">
-                  {formatDateVi(item.timestamp)}
-                </span>
-              </div>
-            </a>
-          ))}
+            return (
+              <a
+                key={item.id}
+                href={`https://leetcode.com/problems/${item.titleSlug}/`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="block rounded-lg border border-[#1d2631] bg-[#0e1319] px-4 py-3 hover:border-emerald-500/40 hover:bg-[#121922] transition-colors"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="text-sm font-medium text-slate-100 leading-snug">
+                    {item.title}
+                  </div>
+                  {item.difficulty && (
+                    <span
+                      className={`shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-medium leading-none ${getDifficultyBadgeClass(
+                        item.difficulty
+                      )}`}
+                    >
+                      {item.difficulty}
+                    </span>
+                  )}
+                </div>
+
+                {visibleTags.length > 0 && (
+                  <div className="mt-2 flex flex-wrap items-center gap-1">
+                    {visibleTags.map((tag) => (
+                      <span
+                        key={tag}
+                        className="rounded border border-slate-700/60 bg-slate-800/70 px-1.5 py-0.5 text-[10px] text-slate-300"
+                      >
+                        {tag}
+                      </span>
+                    ))}
+                    {remainingTagsCount > 0 && (
+                      <span className="text-[10px] text-slate-500">
+                        +{remainingTagsCount}
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                <div className="mt-2 flex items-center justify-between gap-2 font-mono text-[11px] text-slate-400">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span
+                      className={`h-2 w-2 rounded-full ${getLangDotColor(
+                        item.lang
+                      )}`}
+                    />
+                    {item.lang}
+                  </span>
+                  <span className="text-slate-500">
+                    {formatDateVi(item.timestamp)}
+                  </span>
+                </div>
+              </a>
+            );
+          })}
         </div>
       )}
     </aside>

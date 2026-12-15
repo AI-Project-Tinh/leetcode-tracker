@@ -1,8 +1,10 @@
 import type {
+  Difficulty,
   LeetCodeStats,
   SubmissionItem,
   TrackerSnapshot,
 } from "@/types/leetcode";
+import type { QuestionMetadata } from "@/lib/leetcode/client";
 import {
   getSupabaseConfigError,
   getSupabaseServerClient,
@@ -24,6 +26,8 @@ interface SubmissionRow {
   title: string;
   title_slug: string;
   lang: string;
+  difficulty: Difficulty | null;
+  topic_tags: string[] | null;
   submitted_at: number;
 }
 
@@ -77,7 +81,7 @@ export async function getTrackerSnapshot(
 
   const { data: submissions } = await supabase
     .from("tracker_submissions")
-    .select("id, title, title_slug, lang, submitted_at")
+    .select("id, title, title_slug, lang, difficulty, topic_tags, submitted_at")
     .eq("username", username)
     .order("submitted_at", { ascending: false })
     .limit(200)
@@ -97,6 +101,8 @@ export async function getTrackerSnapshot(
       title: row.title,
       titleSlug: row.title_slug,
       lang: row.lang,
+      difficulty: row.difficulty ?? null,
+      topicTags: row.topic_tags ?? [],
       timestamp: Number(row.submitted_at),
     })),
     lastSyncedAt: profile.last_synced_at,
@@ -166,12 +172,14 @@ export async function saveTrackerSync(params: {
       title: item.title,
       title_slug: item.titleSlug,
       lang: item.lang,
+      difficulty: item.difficulty ?? null,
+      topic_tags: item.topicTags ?? [],
       submitted_at: item.timestamp,
     }));
 
     const { error: upsertSubError } = await supabase
       .from("tracker_submissions")
-      .upsert(rows, { onConflict: "id", ignoreDuplicates: true });
+      .upsert(rows, { onConflict: "id" });
 
     if (upsertSubError) {
       throw new Error(`Supabase submission error: ${upsertSubError.message}`);
@@ -225,5 +233,63 @@ export async function markSlugSkipped(
     .eq("username", username);
 
   return next;
+}
+
+export async function getKnownMetadataBySlugs(
+  slugs: string[]
+): Promise<Map<string, QuestionMetadata>> {
+  const result = new Map<string, QuestionMetadata>();
+  const uniqueSlugs = Array.from(new Set(slugs.filter(Boolean)));
+  if (uniqueSlugs.length === 0) return result;
+
+  if (getSupabaseConfigError()) return result;
+  const supabase = getSupabaseServerClient();
+  if (!supabase) return result;
+
+  const { data } = await supabase
+    .from("tracker_submissions")
+    .select("title_slug, difficulty, topic_tags")
+    .in("title_slug", uniqueSlugs)
+    .not("difficulty", "is", null)
+    .returns<
+      Array<{
+        title_slug: string;
+        difficulty: Difficulty | null;
+        topic_tags: string[] | null;
+      }>
+    >();
+
+  for (const row of data ?? []) {
+    if (!result.has(row.title_slug) && row.difficulty) {
+      result.set(row.title_slug, {
+        difficulty: row.difficulty,
+        topicTags: row.topic_tags ?? [],
+      });
+    }
+  }
+
+  return result;
+}
+
+export async function getAllTrackedUsernames(): Promise<string[]> {
+  const configError = getSupabaseConfigError();
+  if (configError) {
+    throw new Error(configError);
+  }
+
+  const supabase = getSupabaseServerClient();
+  if (!supabase) return [];
+
+  const { data, error } = await supabase
+    .from("tracker_profiles")
+    .select("username")
+    .order("updated_at", { ascending: false })
+    .returns<Array<{ username: string }>>();
+
+  if (error) {
+    throw new Error(`Supabase query error: ${error.message}`);
+  }
+
+  return (data ?? []).map((row) => row.username).filter(Boolean);
 }
 

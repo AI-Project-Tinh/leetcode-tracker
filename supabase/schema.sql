@@ -18,9 +18,18 @@ create table if not exists public.tracker_submissions (
   title text not null,
   title_slug text not null,
   lang text not null,
+  difficulty text, -- Easy | Medium | Hard
+  topic_tags text[] not null default '{}',
   submitted_at bigint not null,
   created_at timestamptz not null default now()
 );
+
+-- Nếu bảng tracker_submissions đã tồn tại từ trước, chạy thêm 2 dòng dưới để nâng cấp cột:
+alter table public.tracker_submissions
+  add column if not exists difficulty text;
+
+alter table public.tracker_submissions
+  add column if not exists topic_tags text[] not null default '{}';
 
 create index if not exists idx_tracker_submissions_username_submitted_at
   on public.tracker_submissions (username, submitted_at desc);

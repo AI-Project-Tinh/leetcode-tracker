@@ -1,4 +1,4 @@
-import type { LeetCodeStats, SubmissionItem } from "@/types/leetcode";
+import type { Difficulty, LeetCodeStats, SubmissionItem } from "@/types/leetcode";
 
 const LEETCODE_GRAPHQL_URL = "https://leetcode.com/graphql";
 
@@ -70,6 +70,129 @@ export class LeetCodeFetchError extends Error {
     this.name = "LeetCodeFetchError";
     this.status = status;
   }
+}
+
+export interface QuestionMetadata {
+  difficulty: Difficulty | null;
+  topicTags: string[];
+}
+
+const QUESTION_DETAIL_QUERY = `
+  query getQuestionDetail($titleSlug: String!) {
+    question(titleSlug: $titleSlug) {
+      difficulty
+      topicTags {
+        name
+      }
+    }
+  }
+`;
+
+const VALID_DIFFICULTIES = new Set<Difficulty>(["Easy", "Medium", "Hard"]);
+
+export async function fetchQuestionMetadata(
+  titleSlug: string
+): Promise<QuestionMetadata> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 6000);
+
+  try {
+    const response = await fetch(LEETCODE_GRAPHQL_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "User-Agent":
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        Referer: `https://leetcode.com/problems/${encodeURIComponent(titleSlug)}/`,
+        Origin: "https://leetcode.com",
+      },
+      body: JSON.stringify({
+        query: QUESTION_DETAIL_QUERY,
+        variables: { titleSlug },
+      }),
+      cache: "no-store",
+      signal: controller.signal,
+    });
+
+    if (!response.ok) {
+      return { difficulty: null, topicTags: [] };
+    }
+
+    const json = (await response.json()) as {
+      data?: {
+        question?: {
+          difficulty?: string | null;
+          topicTags?: Array<{ name?: string | null }> | null;
+        } | null;
+      };
+    };
+
+    const q = json.data?.question;
+    if (!q) {
+      return { difficulty: null, topicTags: [] };
+    }
+
+    const difficulty =
+      q.difficulty && VALID_DIFFICULTIES.has(q.difficulty as Difficulty)
+        ? (q.difficulty as Difficulty)
+        : null;
+    const topicTags = (q.topicTags ?? [])
+      .map((t) => t.name?.trim())
+      .filter((name): name is string => Boolean(name));
+
+    return { difficulty, topicTags };
+  } catch {
+    return { difficulty: null, topicTags: [] };
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+export async function enrichSubmissionsWithMetadata(
+  submissions: SubmissionItem[],
+  knownBySlug?: Map<string, QuestionMetadata>
+): Promise<SubmissionItem[]> {
+  if (submissions.length === 0) return [];
+
+  const metadataMap = new Map<string, QuestionMetadata>(knownBySlug);
+  const missingSlugs = Array.from(
+    new Set(
+      submissions
+        .map((s) => s.titleSlug)
+        .filter((slug) => {
+          const known = metadataMap.get(slug);
+          return !known || !known.difficulty;
+        })
+    )
+  );
+
+  const BATCH_SIZE = 5;
+  for (let i = 0; i < missingSlugs.length; i += BATCH_SIZE) {
+    const batch = missingSlugs.slice(i, i + BATCH_SIZE);
+    const results = await Promise.all(
+      batch.map(async (slug) => ({
+        slug,
+        meta: await fetchQuestionMetadata(slug),
+      }))
+    );
+    for (const { slug, meta } of results) {
+      if (meta.difficulty || meta.topicTags.length > 0) {
+        metadataMap.set(slug, meta);
+      }
+    }
+  }
+
+  return submissions.map((item) => {
+    const meta = metadataMap.get(item.titleSlug);
+    return {
+      ...item,
+      difficulty: item.difficulty ?? meta?.difficulty ?? null,
+      topicTags:
+        item.topicTags && item.topicTags.length > 0
+          ? item.topicTags
+          : meta?.topicTags ?? [],
+    };
+  });
 }
 
 export async function fetchLeetCodeUser(

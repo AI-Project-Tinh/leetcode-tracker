@@ -13,6 +13,8 @@ export interface SubmissionItem {
   titleSlug: string;
   lang: string;
   timestamp: number; // Unix seconds
+  difficulty?: Difficulty | null;
+  topicTags?: string[];
 }
 
 export interface CuratedProblem {

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { fetchLeetCodeUser, LeetCodeFetchError } from "@/lib/leetcode/client";
-import { saveTrackerSync } from "@/lib/storage/repository";
+import { LeetCodeFetchError } from "@/lib/leetcode/client";
+import { syncUserProfile } from "@/lib/leetcode/sync-service";
 
 export async function POST(request: Request) {
   try {
@@ -16,13 +16,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const fetched = await fetchLeetCodeUser(username);
-    const snapshot = await saveTrackerSync({
-      username: fetched.username,
-      stats: fetched.stats,
-      submissionCalendar: fetched.submissionCalendar,
-      incomingSubmissions: fetched.recentSubmissions,
-    });
+    const snapshot = await syncUserProfile(username);
 
     return NextResponse.json({ snapshot });
   } catch (error) {
