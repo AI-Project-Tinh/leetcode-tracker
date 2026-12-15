@@ -1,6 +1,7 @@
 import type {
   Difficulty,
   LeetCodeStats,
+  ProblemNote,
   SubmissionItem,
   TrackerSnapshot,
 } from "@/types/leetcode";
@@ -29,6 +30,33 @@ interface SubmissionRow {
   difficulty: Difficulty | null;
   topic_tags: string[] | null;
   submitted_at: number;
+}
+
+interface ProblemNoteRow {
+  username: string;
+  title_slug: string;
+  title: string;
+  difficulty: Difficulty | null;
+  note_markdown: string;
+  needs_review: boolean;
+  review_interval_days: number;
+  next_review_at: string | null;
+  last_reviewed_at: string | null;
+  updated_at: string;
+}
+
+function mapProblemNoteRow(row: ProblemNoteRow): ProblemNote {
+  return {
+    titleSlug: row.title_slug,
+    title: row.title,
+    difficulty: row.difficulty ?? null,
+    noteMarkdown: row.note_markdown ?? "",
+    needsReview: Boolean(row.needs_review),
+    reviewIntervalDays: row.review_interval_days || 3,
+    nextReviewAt: row.next_review_at ?? null,
+    lastReviewedAt: row.last_reviewed_at ?? null,
+    updatedAt: row.updated_at,
+  };
 }
 
 export function normalizeUsername(username: string): string {
@@ -87,6 +115,19 @@ export async function getTrackerSnapshot(
     .limit(200)
     .returns<SubmissionRow[]>();
 
+  const { data: notesRows } = await supabase
+    .from("tracker_problem_notes")
+    .select(
+      "username, title_slug, title, difficulty, note_markdown, needs_review, review_interval_days, next_review_at, last_reviewed_at, updated_at"
+    )
+    .eq("username", username)
+    .returns<ProblemNoteRow[]>();
+
+  const problemNotes: Record<string, ProblemNote> = {};
+  for (const row of notesRows ?? []) {
+    problemNotes[row.title_slug] = mapProblemNoteRow(row);
+  }
+
   return {
     username: profile.username,
     stats: {
@@ -107,6 +148,7 @@ export async function getTrackerSnapshot(
     })),
     lastSyncedAt: profile.last_synced_at,
     skippedSlugs: profile.skipped_slugs ?? [],
+    problemNotes,
     storageMode: "supabase",
   };
 }
@@ -291,5 +333,69 @@ export async function getAllTrackedUsernames(): Promise<string[]> {
   }
 
   return (data ?? []).map((row) => row.username).filter(Boolean);
+}
+
+export async function upsertProblemNote(params: {
+  username: string;
+  titleSlug: string;
+  title: string;
+  difficulty?: Difficulty | null;
+  noteMarkdown: string;
+  needsReview: boolean;
+  reviewIntervalDays: number;
+  nextReviewAt: string | null;
+  lastReviewedAt?: string | null;
+}): Promise<{ note: ProblemNote; storageMode: "supabase" | "local" }> {
+  const username = normalizeUsername(params.username);
+  const nowIso = new Date().toISOString();
+
+  const fallbackNote: ProblemNote = {
+    titleSlug: params.titleSlug,
+    title: params.title,
+    difficulty: params.difficulty ?? null,
+    noteMarkdown: params.noteMarkdown,
+    needsReview: params.needsReview,
+    reviewIntervalDays: params.reviewIntervalDays,
+    nextReviewAt: params.nextReviewAt,
+    lastReviewedAt: params.lastReviewedAt ?? null,
+    updatedAt: nowIso,
+  };
+
+  if (getSupabaseConfigError()) {
+    return { note: fallbackNote, storageMode: "local" };
+  }
+
+  const supabase = getSupabaseServerClient();
+  if (!supabase) {
+    return { note: fallbackNote, storageMode: "local" };
+  }
+
+  const { data, error } = await supabase
+    .from("tracker_problem_notes")
+    .upsert(
+      {
+        username,
+        title_slug: params.titleSlug,
+        title: params.title,
+        difficulty: params.difficulty ?? null,
+        note_markdown: params.noteMarkdown,
+        needs_review: params.needsReview,
+        review_interval_days: params.reviewIntervalDays,
+        next_review_at: params.nextReviewAt,
+        last_reviewed_at: params.lastReviewedAt ?? null,
+        updated_at: nowIso,
+      },
+      { onConflict: "username,title_slug" }
+    )
+    .select(
+      "username, title_slug, title, difficulty, note_markdown, needs_review, review_interval_days, next_review_at, last_reviewed_at, updated_at"
+    )
+    .single<ProblemNoteRow>();
+
+  if (error) {
+    throw new Error(`Supabase note error: ${error.message}`);
+  }
+
+  return { note: mapProblemNoteRow(data), storageMode: "supabase" };
 }
 

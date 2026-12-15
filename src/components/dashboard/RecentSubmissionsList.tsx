@@ -1,7 +1,10 @@
-import type { Difficulty, SubmissionItem } from "@/types/leetcode";
+import { BookOpen } from "lucide-react";
+import type { Difficulty, ProblemNote, SubmissionItem } from "@/types/leetcode";
 
 interface RecentSubmissionsListProps {
   submissions: SubmissionItem[];
+  problemNotes?: Record<string, ProblemNote>;
+  onOpenNote?: (item: SubmissionItem) => void;
 }
 
 function getDifficultyBadgeClass(difficulty: Difficulty): string {
@@ -38,6 +41,8 @@ function formatDateVi(timestampSec: number): string {
 
 export function RecentSubmissionsList({
   submissions,
+  problemNotes = {},
+  onOpenNote,
 }: RecentSubmissionsListProps) {
   return (
     <aside className="flex flex-col">
@@ -59,19 +64,24 @@ export function RecentSubmissionsList({
             const tags = item.topicTags ?? [];
             const visibleTags = tags.slice(0, 2);
             const remainingTagsCount = tags.length - visibleTags.length;
+            const note = problemNotes[item.titleSlug];
+            const hasNote = Boolean(note?.noteMarkdown?.trim());
+            const needsReview = Boolean(note?.needsReview);
 
             return (
-              <a
+              <div
                 key={item.id}
-                href={`https://leetcode.com/problems/${item.titleSlug}/`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="block rounded-lg border border-[#1d2631] bg-[#0e1319] px-4 py-3 hover:border-emerald-500/40 hover:bg-[#121922] transition-colors"
+                className="rounded-lg border border-[#1d2631] bg-[#0e1319] px-4 py-3 hover:border-emerald-500/40 hover:bg-[#121922] transition-colors"
               >
                 <div className="flex items-start justify-between gap-2">
-                  <div className="text-sm font-medium text-slate-100 leading-snug">
+                  <a
+                    href={`https://leetcode.com/problems/${item.titleSlug}/`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-sm font-medium text-slate-100 hover:text-emerald-300 leading-snug transition-colors"
+                  >
                     {item.title}
-                  </div>
+                  </a>
                   {item.difficulty && (
                     <span
                       className={`shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-medium leading-none ${getDifficultyBadgeClass(
@@ -101,7 +111,7 @@ export function RecentSubmissionsList({
                   </div>
                 )}
 
-                <div className="mt-2 flex items-center justify-between gap-2 font-mono text-[11px] text-slate-400">
+                <div className="mt-2.5 flex items-center justify-between gap-2 font-mono text-[11px] text-slate-400">
                   <span className="inline-flex items-center gap-1.5">
                     <span
                       className={`h-2 w-2 rounded-full ${getLangDotColor(
@@ -110,11 +120,30 @@ export function RecentSubmissionsList({
                     />
                     {item.lang}
                   </span>
-                  <span className="text-slate-500">
-                    {formatDateVi(item.timestamp)}
-                  </span>
+
+                  <div className="flex items-center gap-2.5">
+                    {onOpenNote && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenNote(item)}
+                        className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] transition-colors cursor-pointer ${
+                          needsReview
+                            ? "border-amber-500/40 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25"
+                            : hasNote
+                            ? "border-sky-500/40 bg-sky-500/15 text-sky-300 hover:bg-sky-500/25"
+                            : "border-[#253140] bg-[#131b24] text-slate-400 hover:text-slate-200"
+                        }`}
+                      >
+                        <BookOpen className="w-2.5 h-2.5" />
+                        {needsReview ? "Cần ôn" : hasNote ? "Ghi chú" : "Ôn tập"}
+                      </button>
+                    )}
+                    <span className="text-slate-500">
+                      {formatDateVi(item.timestamp)}
+                    </span>
+                  </div>
                 </div>
-              </a>
+              </div>
             );
           })}
         </div>

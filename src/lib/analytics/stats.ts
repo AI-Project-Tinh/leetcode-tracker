@@ -3,6 +3,8 @@ import type {
   DifficultyAnalysis,
   HeatmapCell,
   LeetCodeStats,
+  SubmissionItem,
+  TopicStat,
 } from "@/types/leetcode";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -186,5 +188,84 @@ export function analyzeDifficultyBalance(
     streakDays,
     activeDays52Weeks: activeDays,
   };
+}
+
+export const CORE_TOPICS = [
+  "Array",
+  "Hash Table",
+  "String",
+  "Two Pointers",
+  "Sliding Window",
+  "Stack",
+  "Binary Search",
+  "Linked List",
+  "Tree",
+  "Graph",
+  "Dynamic Programming",
+  "Backtracking",
+] as const;
+
+export function computeTopicBreakdown(
+  submissions: SubmissionItem[]
+): TopicStat[] {
+  const uniqueBySlug = new Map<string, SubmissionItem>();
+  for (const item of submissions) {
+    if (!uniqueBySlug.has(item.titleSlug)) {
+      uniqueBySlug.set(item.titleSlug, item);
+    }
+  }
+
+  const map = new Map<string, TopicStat>();
+
+  for (const item of uniqueBySlug.values()) {
+    const tags = item.topicTags ?? [];
+    for (const rawTag of tags) {
+      const topic = rawTag.trim();
+      if (!topic) continue;
+
+      const current = map.get(topic) ?? {
+        topic,
+        count: 0,
+        easy: 0,
+        medium: 0,
+        hard: 0,
+      };
+
+      current.count += 1;
+      if (item.difficulty === "Easy") current.easy += 1;
+      else if (item.difficulty === "Medium") current.medium += 1;
+      else if (item.difficulty === "Hard") current.hard += 1;
+
+      map.set(topic, current);
+    }
+  }
+
+  return Array.from(map.values()).sort(
+    (a, b) => b.count - a.count || a.topic.localeCompare(b.topic)
+  );
+}
+
+export function findWeakestCoreTopic(
+  submissions: SubmissionItem[]
+): string | null {
+  const stats = computeTopicBreakdown(submissions);
+  if (stats.length === 0) return null;
+
+  const countByTopic = new Map(
+    stats.map((s) => [s.topic.toLowerCase(), s.count])
+  );
+
+  let weakest: string | null = null;
+  let minCount = Infinity;
+
+  for (const topic of CORE_TOPICS) {
+    const count = countByTopic.get(topic.toLowerCase()) ?? 0;
+    if (count < minCount) {
+      minCount = count;
+      weakest = topic;
+    }
+  }
+
+  return weakest;
 }
 

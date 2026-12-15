@@ -33,6 +33,26 @@ export interface DifficultyAnalysis {
   activeDays52Weeks: number;
 }
 
+export interface ProblemNote {
+  titleSlug: string;
+  title: string;
+  difficulty?: Difficulty | null;
+  noteMarkdown: string;
+  needsReview: boolean;
+  reviewIntervalDays: number;
+  nextReviewAt: string | null; // ISO string
+  lastReviewedAt: string | null; // ISO string
+  updatedAt: string; // ISO string
+}
+
+export interface TopicStat {
+  topic: string;
+  count: number;
+  easy: number;
+  medium: number;
+  hard: number;
+}
+
 export interface TrackerSnapshot {
   username: string;
   stats: LeetCodeStats;
@@ -40,6 +60,7 @@ export interface TrackerSnapshot {
   recentSubmissions: SubmissionItem[];
   lastSyncedAt: string | null; // ISO string
   skippedSlugs: string[];
+  problemNotes?: Record<string, ProblemNote>;
   isSample?: boolean;
   storageMode?: "supabase" | "local";
 }

@@ -3,19 +3,28 @@ import type { CuratedProblem, DifficultyAnalysis } from "@/types/leetcode";
 interface PracticeSuggestionCardProps {
   analysis: DifficultyAnalysis;
   problem: CuratedProblem;
+  weakTopic?: string | null;
   onChangeSuggestion: () => void;
 }
 
 export function PracticeSuggestionCard({
   analysis,
   problem,
+  weakTopic,
   onChangeSuggestion,
 }: PracticeSuggestionCardProps) {
   return (
     <section className="rounded-xl border border-emerald-400/50 bg-[#0d141a] p-5 shadow-lg shadow-black/25">
-      <p className="font-mono text-xs text-emerald-400/90 mb-2">
-        {"// gợi ý luyện tập"}
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+        <p className="font-mono text-xs text-emerald-400/90">
+          {"// gợi ý luyện tập"}
+        </p>
+        {weakTopic && (
+          <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] text-emerald-300">
+            ưu tiên chủ đề yếu: {weakTopic}
+          </span>
+        )}
+      </div>
 
       <h2 className="text-base sm:text-lg font-semibold text-white mb-1.5">
         {analysis.headline}

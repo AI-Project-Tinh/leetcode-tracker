@@ -9,8 +9,25 @@ export interface RecommendationInput {
   targetDifficulty: Difficulty;
   recentSubmissions: SubmissionItem[];
   skippedSlugs: string[];
+  weakTopic?: string | null;
   excludeSlug?: string;
   seedOffset?: number;
+}
+
+function matchesWeakTopic(problem: CuratedProblem, weakTopic?: string | null) {
+  if (!weakTopic) return false;
+  const pTopic = problem.topic.toLowerCase();
+  const target = weakTopic.toLowerCase();
+  if (target === "tree") {
+    return pTopic.includes("tree");
+  }
+  if (target === "graph") {
+    return pTopic.includes("graph") || pTopic.includes("topological");
+  }
+  if (target === "dynamic programming") {
+    return pTopic.includes("dynamic programming") || pTopic.includes("dp");
+  }
+  return pTopic.includes(target);
 }
 
 export function pickRecommendedProblem(
@@ -31,12 +48,29 @@ export function pickRecommendedProblem(
     return true;
   };
 
-  // 1. Ưu tiên đúng độ khó mục tiêu
+  // 1. Ưu tiên đúng độ khó mục tiêu VÀ thuộc chủ đề đang yếu
   let pool = CURATED_PROBLEMS.filter(
-    (p) => p.difficulty === input.targetDifficulty && isAvailable(p)
+    (p) =>
+      p.difficulty === input.targetDifficulty &&
+      isAvailable(p) &&
+      matchesWeakTopic(p, input.weakTopic)
   );
 
-  // 2. Nếu hết bài ở độ khó mục tiêu, mở rộng sang các độ khó còn lại chưa làm
+  // 2. Nếu hết, ưu tiên đúng độ khó mục tiêu
+  if (pool.length === 0) {
+    pool = CURATED_PROBLEMS.filter(
+      (p) => p.difficulty === input.targetDifficulty && isAvailable(p)
+    );
+  }
+
+  // 3. Nếu hết, ưu tiên chủ đề đang yếu ở bất kỳ độ khó nào chưa làm
+  if (pool.length === 0 && input.weakTopic) {
+    pool = CURATED_PROBLEMS.filter(
+      (p) => isAvailable(p) && matchesWeakTopic(p, input.weakTopic)
+    );
+  }
+
+  // 4. Nếu vẫn hết, mở rộng sang các bài còn lại chưa làm
   if (pool.length === 0) {
     pool = CURATED_PROBLEMS.filter(isAvailable);
   }

@@ -10,14 +10,26 @@ import {
 import Link from "next/link";
 import { RefreshCw, Settings } from "lucide-react";
 import { createSampleSnapshot } from "@/data/mock-data";
-import { analyzeDifficultyBalance } from "@/lib/analytics/stats";
+import {
+  analyzeDifficultyBalance,
+  computeTopicBreakdown,
+  findWeakestCoreTopic,
+} from "@/lib/analytics/stats";
 import { pickRecommendedProblem } from "@/lib/analytics/recommender";
-import type { TrackerSnapshot } from "@/types/leetcode";
+import type {
+  Difficulty,
+  ProblemNote,
+  SubmissionItem,
+  TrackerSnapshot,
+} from "@/types/leetcode";
 import { StatsCards } from "./StatsCards";
 import { PracticeSuggestionCard } from "./PracticeSuggestionCard";
 import { ActivityHeatmap } from "./ActivityHeatmap";
 import { RecentSubmissionsList } from "./RecentSubmissionsList";
 import { SettingsModal } from "./SettingsModal";
+import { TopicBreakdownCard } from "./TopicBreakdownCard";
+import { SpacedRepetitionCard } from "./SpacedRepetitionCard";
+import { ProblemNoteModal } from "./ProblemNoteModal";
 
 const STORAGE_KEY = "leetcode_tracker_snapshot_v1";
 const STORAGE_EVENT = "leetcode-tracker-storage-change";
@@ -104,6 +116,13 @@ export function DashboardClient() {
   const [syncError, setSyncError] = useState<string | null>(null);
   const [bannerError, setBannerError] = useState<string | null>(null);
   const [suggestionOffset, setSuggestionOffset] = useState(0);
+  const [noteTarget, setNoteTarget] = useState<{
+    titleSlug: string;
+    title: string;
+    difficulty?: Difficulty | null;
+  } | null>(null);
+  const [isSavingNote, setIsSavingNote] = useState(false);
+  const [noteError, setNoteError] = useState<string | null>(null);
 
   const persistSnapshot = useCallback((next: TrackerSnapshot) => {
     try {
@@ -219,6 +238,18 @@ export function DashboardClient() {
     [activeData]
   );
 
+  const topicBreakdown = useMemo(
+    () =>
+      activeData ? computeTopicBreakdown(activeData.recentSubmissions) : [],
+    [activeData]
+  );
+
+  const weakTopic = useMemo(
+    () =>
+      activeData ? findWeakestCoreTopic(activeData.recentSubmissions) : null,
+    [activeData]
+  );
+
   const recommendedProblem = useMemo(
     () =>
       activeData && analysis
@@ -226,10 +257,11 @@ export function DashboardClient() {
             targetDifficulty: analysis.recommendedDifficulty,
             recentSubmissions: activeData.recentSubmissions,
             skippedSlugs: activeData.skippedSlugs,
+            weakTopic,
             seedOffset: suggestionOffset,
           })
         : null,
-    [activeData, analysis, suggestionOffset]
+    [activeData, analysis, weakTopic, suggestionOffset]
   );
 
   const handleChangeSuggestion = useCallback(() => {
@@ -256,6 +288,98 @@ export function DashboardClient() {
       });
     }
   }, [persistSnapshot, recommendedProblem, snapshot]);
+
+  const handleOpenNoteFromSubmission = useCallback((item: SubmissionItem) => {
+    setNoteError(null);
+    setNoteTarget({
+      titleSlug: item.titleSlug,
+      title: item.title,
+      difficulty: item.difficulty ?? null,
+    });
+  }, []);
+
+  const handleOpenNoteFromReview = useCallback((note: ProblemNote) => {
+    setNoteError(null);
+    setNoteTarget({
+      titleSlug: note.titleSlug,
+      title: note.title || note.titleSlug,
+      difficulty: note.difficulty ?? null,
+    });
+  }, []);
+
+  const saveNoteRequest = useCallback(
+    async (payload: {
+      titleSlug: string;
+      title: string;
+      difficulty?: Difficulty | null;
+      noteMarkdown: string;
+      needsReview: boolean;
+      reviewIntervalDays: number;
+      markReviewedDone?: boolean;
+    }) => {
+      if (!activeData) return;
+      setIsSavingNote(true);
+      setNoteError(null);
+
+      try {
+        const res = await fetch("/api/leetcode/notes", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            username: activeData.username,
+            ...payload,
+          }),
+        });
+
+        const data = (await res.json()) as {
+          note?: ProblemNote;
+          error?: string;
+        };
+
+        if (!res.ok || !data.note) {
+          throw new Error(data.error || "Không thể lưu ghi chú.");
+        }
+
+        const baseSnapshot = snapshot ?? activeData;
+        const nextSnapshot: TrackerSnapshot = {
+          ...baseSnapshot,
+          problemNotes: {
+            ...(baseSnapshot.problemNotes ?? {}),
+            [data.note.titleSlug]: data.note,
+          },
+        };
+        persistSnapshot(nextSnapshot);
+        if (!payload.markReviewedDone) {
+          setNoteTarget(null);
+        }
+      } catch (error) {
+        const msg =
+          error instanceof Error ? error.message : "Lỗi lưu ghi chú.";
+        setNoteError(msg);
+        if (payload.markReviewedDone) {
+          setBannerError(msg);
+        }
+      } finally {
+        setIsSavingNote(false);
+      }
+    },
+    [activeData, persistSnapshot, snapshot]
+  );
+
+  const handleMarkReviewedDone = useCallback(
+    (note: ProblemNote) => {
+      saveNoteRequest({
+        titleSlug: note.titleSlug,
+        title: note.title,
+        difficulty: note.difficulty ?? null,
+        noteMarkdown: note.noteMarkdown,
+        needsReview: true,
+        reviewIntervalDays: note.reviewIntervalDays,
+        markReviewedDone: true,
+      });
+    },
+    [saveNoteRequest]
+  );
 
   return (
     <div className="min-h-screen bg-[#0a0d12] text-[#e6edf3]">
@@ -340,11 +464,23 @@ export function DashboardClient() {
               <PracticeSuggestionCard
                 analysis={analysis}
                 problem={recommendedProblem}
+                weakTopic={weakTopic}
                 onChangeSuggestion={handleChangeSuggestion}
+              />
+
+              <SpacedRepetitionCard
+                notes={activeData.problemNotes ?? {}}
+                onOpenNote={handleOpenNoteFromReview}
+                onMarkReviewed={handleMarkReviewedDone}
               />
 
               <ActivityHeatmap
                 submissionCalendar={activeData.submissionCalendar}
+              />
+
+              <TopicBreakdownCard
+                topics={topicBreakdown}
+                weakTopic={weakTopic}
               />
             </div>
 
@@ -352,6 +488,8 @@ export function DashboardClient() {
             <div className="lg:col-span-4">
               <RecentSubmissionsList
                 submissions={activeData.recentSubmissions}
+                problemNotes={activeData.problemNotes ?? {}}
+                onOpenNote={handleOpenNoteFromSubmission}
               />
             </div>
           </div>
@@ -394,6 +532,21 @@ export function DashboardClient() {
         onClose={() => setManualSettingsOpen(false)}
         onSubmitUsername={(username) => syncUsername(username, true)}
         onUseSampleData={handleUseSample}
+      />
+
+      <ProblemNoteModal
+        key={noteTarget?.titleSlug ?? "closed"}
+        isOpen={Boolean(noteTarget)}
+        title={noteTarget?.title ?? ""}
+        titleSlug={noteTarget?.titleSlug ?? ""}
+        difficulty={noteTarget?.difficulty ?? null}
+        initialNote={
+          noteTarget ? activeData?.problemNotes?.[noteTarget.titleSlug] : null
+        }
+        isSaving={isSavingNote}
+        errorMessage={noteError}
+        onClose={() => setNoteTarget(null)}
+        onSave={(payload) => saveNoteRequest(payload)}
       />
     </div>
   );

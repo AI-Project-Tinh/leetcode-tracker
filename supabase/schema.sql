@@ -38,3 +38,23 @@ create index if not exists idx_tracker_submissions_username_submitted_at
 alter table public.tracker_profiles enable row level security;
 alter table public.tracker_submissions enable row level security;
 
+-- Bảng lưu ghi chú (Markdown) và lịch ôn tập ngắt quãng (Spaced Repetition) theo từng bài
+create table if not exists public.tracker_problem_notes (
+  username text not null references public.tracker_profiles(username) on delete cascade,
+  title_slug text not null,
+  title text not null default '',
+  difficulty text,
+  note_markdown text not null default '',
+  needs_review boolean not null default false,
+  review_interval_days integer not null default 3,
+  next_review_at timestamptz,
+  last_reviewed_at timestamptz,
+  updated_at timestamptz not null default now(),
+  primary key (username, title_slug)
+);
+
+create index if not exists idx_tracker_problem_notes_review
+  on public.tracker_problem_notes (username, needs_review, next_review_at);
+
+alter table public.tracker_problem_notes enable row level security;
+
